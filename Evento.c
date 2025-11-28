@@ -3,21 +3,42 @@
 #include <string.h>
 #include <stdlib.h>
 
+static void limpar_buffer() {
+    int c;
+    while ((c = getchar()) != '\n' && c != EOF);
+}
+
 void le_evento(Evento *p){
     printf("\n--- Novo Evento ---\n");
-    le_data(&p->data); // Reutiliza função do Data.c
+    le_data(&p->data); 
     
-    printf("Horario Inicio (hh mm): ");
-    scanf("%d %d", &p->inicio.hora, &p->inicio.minuto);
-    
-    printf("Horario Fim (hh mm): ");
-    scanf("%d %d", &p->fim.hora, &p->fim.minuto);
+    while(1){
+        printf("Horario Inicio (hh mm): ");
+        if(scanf("%d %d", &p->inicio.hora, &p->inicio.minuto) == 2){
+            if(p->inicio.hora >= 0 && p->inicio.hora <= 23 && p->inicio.minuto >= 0 && p->inicio.minuto <= 59) break;
+            printf("ERRO: Horario invalido (0-23h e 0-59m).\n");
+        } else {
+            printf("ERRO: Digite apenas numeros inteiros.\n");
+            limpar_buffer();
+        }
+    }
+
+    while(1){
+        printf("Horario Fim (hh mm): ");
+        if(scanf("%d %d", &p->fim.hora, &p->fim.minuto) == 2){
+            if(p->fim.hora >= 0 && p->fim.hora <= 23 && p->fim.minuto >= 0 && p->fim.minuto <= 59) break;
+            printf("ERRO: Horario invalido (0-23h e 0-59m).\n");
+        } else {
+            printf("ERRO: Digite apenas numeros inteiros.\n");
+            limpar_buffer();
+        }
+    }
     
     printf("Descricao: ");
-    scanf(" %[^\n]", p->descricao); // Lê string com espaços
+    scanf(" %49[^\n]", p->descricao); 
     
     printf("Local: ");
-    scanf(" %[^\n]", p->local);
+    scanf(" %49[^\n]", p->local);
 }
 
 void mostra_evento(Evento x){
@@ -28,40 +49,35 @@ void mostra_evento(Evento x){
     printf("-------------------------------------------------\n");
 }
 
-// Verifica colisão: Retorna 1 se houver sobreposição, 0 se livre 
 int verifica_sobreposicao(Evento *v, int n, Evento novo){
     int i;
     int novo_inicio = novo.inicio.hora * 60 + novo.inicio.minuto;
     int novo_fim = novo.fim.hora * 60 + novo.fim.minuto;
 
     if (novo_fim <= novo_inicio) {
-        printf("Erro: Horario final deve ser maior que o inicial!\n");
-        return 1; // Erro lógico conta como impedimento
+        printf("ERRO LOGICO: Horario final deve ser maior que o inicial!\n");
+        return 1; 
     }
 
     for(i=0; i<n; i++){
-        // Só verifica se for no mesmo dia
         if(compara_data(v[i].data, novo.data) == 0){
             int atual_inicio = v[i].inicio.hora * 60 + v[i].inicio.minuto;
             int atual_fim = v[i].fim.hora * 60 + v[i].fim.minuto;
 
-            // Lógica de intersecção
             if(novo_inicio < atual_fim && novo_fim > atual_inicio){
-                return 1; // Colidiu
+                return 1; 
             }
         }
     }
     return 0;
 }
 
-// Ordena por Data e depois por Horário [cite: 37]
 void ordena_vetor_eventos(Evento *v, int n){
     int i, j;
     for(i=0; i < n-1; i++){
         int i_menor = i;
         for(j=i+1; j < n; j++){
             int cmp_data = compara_data(v[j].data, v[i_menor].data);
-            // Se data for menor OU (data igual E hora menor)
             if(cmp_data < 0 || (cmp_data == 0 && compara_horario(v[j].inicio, v[i_menor].inicio) < 0)){
                 i_menor = j;
             }
@@ -72,10 +88,8 @@ void ordena_vetor_eventos(Evento *v, int n){
     }
 }
 
-// Remove evento, desloca vetor e realoca [cite: 45, 46, 47, 48, 49]
 int remove_evento(Evento **v, int *n, Data d, Horario h){
     int i, pos = -1;
-    // 1. Achar o índice
     for(i=0; i < *n; i++){
         if(compara_data((*v)[i].data, d) == 0 && 
            (*v)[i].inicio.hora == h.hora && 
@@ -85,29 +99,31 @@ int remove_evento(Evento **v, int *n, Data d, Horario h){
         }
     }
 
-    if(pos == -1) return 0; // Não achou
+    if(pos == -1) return 0; 
 
-    // 2. Deslocar para esquerda (sobrescrever)
     for(i=pos; i < *n - 1; i++){
         (*v)[i] = (*v)[i+1];
     }
 
-    // 3. Decrementar e Realocar
     (*n)--;
     if(*n > 0){
-        *v = realloc(*v, sizeof(Evento) * (*n));
+        Evento *temp = realloc(*v, sizeof(Evento) * (*n));
+        if(temp != NULL) *v = temp;
     } else {
         free(*v);
         *v = NULL;
     }
-    return 1; // Sucesso
+    return 1; 
 }
 
 void salva_arquivo(Evento *v, int n, char *nome_arq){
     FILE *f = fopen(nome_arq, "wt");
-    if(f == NULL) return;
+    if(f == NULL) {
+        printf("ERRO: Nao foi possivel salvar o arquivo.\n");
+        return;
+    }
     
-    fprintf(f, "%d\n", n); // Salva quantidade
+    fprintf(f, "%d\n", n); 
     int i;
     for(i=0; i<n; i++){
         fprintf(f, "%d %d %d\n", v[i].data.dia, v[i].data.mes, v[i].data.ano);
@@ -123,18 +139,27 @@ void carrega_arquivo(Evento **pv, int *pn, char *nome_arq){
     FILE *f = fopen(nome_arq, "rt");
     if(f == NULL){
         *pv = NULL;
-        *pn = 0; // [cite: 33]
+        *pn = 0; 
     } else {
-        fscanf(f, "%d", pn);
-        *pv = malloc(sizeof(Evento) * (*pn)); // [cite: 32]
+        if(fscanf(f, "%d", pn) != 1) *pn = 0;
         
-        int i;
-        for(i=0; i < *pn; i++){
-            fscanf(f, "%d %d %d", &(*pv)[i].data.dia, &(*pv)[i].data.mes, &(*pv)[i].data.ano);
-            fscanf(f, "%d %d", &(*pv)[i].inicio.hora, &(*pv)[i].inicio.minuto);
-            fscanf(f, "%d %d", &(*pv)[i].fim.hora, &(*pv)[i].fim.minuto);
-            fscanf(f, " %[^\n]", (*pv)[i].descricao);
-            fscanf(f, " %[^\n]", (*pv)[i].local);
+        if(*pn > 0) {
+            *pv = malloc(sizeof(Evento) * (*pn));
+            if(*pv == NULL) {
+                printf("ERRO FATAL: Falha na alocacao de memoria ao carregar.\n");
+                exit(1);
+            }
+            
+            int i;
+            for(i=0; i < *pn; i++){
+                fscanf(f, "%d %d %d", &(*pv)[i].data.dia, &(*pv)[i].data.mes, &(*pv)[i].data.ano);
+                fscanf(f, "%d %d", &(*pv)[i].inicio.hora, &(*pv)[i].inicio.minuto);
+                fscanf(f, "%d %d", &(*pv)[i].fim.hora, &(*pv)[i].fim.minuto);
+                fscanf(f, " %49[^\n]", (*pv)[i].descricao);
+                fscanf(f, " %49[^\n]", (*pv)[i].local);
+            }
+        } else {
+            *pv = NULL;
         }
         fclose(f);
     }
